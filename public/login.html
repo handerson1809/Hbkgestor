@@ -1,48 +1,54 @@
-<!doctype html>
-<html lang="pt-br">
+<!DOCTYPE html>
+<html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <title>HBK — Login</title>
+  <meta charset="UTF-8">
+  <title>HBK Gestor - Login</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body { margin:0; font-family: Arial,sans-serif; background:#0b1220; color:#fff; display:grid; place-items:center; min-height:100vh; }
-    .card { width:min(420px, 92vw); background:#121a2b; border:1px solid #23304f; border-radius:14px; padding:18px; }
-    h1 { margin:0 0 12px; font-size:20px; }
-    input { width:100%; padding:10px; margin:8px 0; border-radius:10px; border:1px solid #2a3a60; background:#0e1628; color:#fff; }
-    button { width:100%; padding:10px; border-radius:10px; border:0; font-weight:700; background:#2f6bff; color:#fff; cursor:pointer; }
-    .err { color:#ff8a8a; margin-top:10px; min-height:18px; }
+    body { background:#0f172a; color:#fff; font-family:Arial; display:flex; justify-content:center; align-items:center; height:100vh; margin:0 }
+    .box { background:#020617; padding:24px; border-radius:8px; width:100%; max-width:360px }
+    input,button { width:100%; padding:12px; margin-bottom:12px; border-radius:6px; border:none }
+    button { background:#22c55e; font-weight:bold }
+    .erro { color:#f87171; display:none; text-align:center }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Entrar</h1>
-    <input id="email" placeholder="email" value="admin@hbk.com">
-    <input id="senha" placeholder="senha" type="password" value="123456">
-    <button onclick="login()">Entrar</button>
-    <div class="err" id="err"></div>
+  <div class="box">
+    <h2 style="text-align:center">HBK Gestor</h2>
+    <form id="f">
+      <input id="email" type="email" placeholder="Email" required>
+      <input id="senha" type="password" placeholder="Senha" required>
+      <button type="submit">Entrar</button>
+    </form>
+    <div class="erro" id="erro"></div>
   </div>
 
 <script>
-async function login(){
-  document.getElementById("err").textContent = "";
-  const email = document.getElementById("email").value.trim();
-  const senha = document.getElementById("senha").value.trim();
+document.getElementById("f").onsubmit = async (e)=>{
+  e.preventDefault();
+  const email = emailEl.value.trim();
+  const senha = senhaEl.value;
 
-  const r = await fetch("/api/login", {
+  const r = await fetch("/api/login",{
     method:"POST",
     headers:{ "Content-Type":"application/json" },
-    body: JSON.stringify({ email, senha })
+    body: JSON.stringify({email,senha})
   });
 
-  const data = await r.json().catch(()=> ({}));
-  if(!r.ok){
-    document.getElementById("err").textContent = data.erro || "Erro no login";
+  const d = await r.json();
+  if(!r.ok || !d.token){
+    erro.innerText = d.erro || "Erro no login";
+    erro.style.display="block";
     return;
   }
 
-  localStorage.setItem("hbk_token", data.token);
-  location.href = "/dashboard.html";
-}
+  localStorage.setItem("token", d.token);
+  location.href="/dashboard.html";
+};
+
+const emailEl=document.getElementById("email");
+const senhaEl=document.getElementById("senha");
+const erro=document.getElementById("erro");
 </script>
 </body>
 </html>
