@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin HBK - Financeiro</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#22c55e">
+  <link rel="icon" href="icon.png" type="image/png">
+  <style>
+    body { background:#0f172a; color:white; font-family:Arial,sans-serif; margin:0; }
+    header { background:#22c55e; padding:15px; text-align:center; font-size:22px; font-weight:bold; }
+    nav { background:#1e293b; padding:10px; text-align:center; }
+    nav a { color:white; margin:0 15px; text-decoration:none; font-weight:bold; }
+    nav a:hover { color:#22c55e; }
+    main { padding:20px; }
+    .resumo { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; }
+    .box { background:#1e293b; padding:20px; border-radius:8px; text-align:center; }
+    .box h3 { color:#22c55e; margin-bottom:10px; }
+    footer { margin-top:40px; text-align:center; font-size:14px; color:#888; padding:15px; background:#1e293b; }
+  </style>
+</head>
+<body>
+  <header>Admin HBK - Financeiro</header>
+  <nav>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="clientes.html">Clientes</a>
+    <a href="planos.html">Planos</a>
+    <a href="revendedores.html">Revendedores</a>
+  </nav>
+  <main>
+    <h2>Resumo Financeiro</h2>
+    <div class="resumo">
+      <div class="box">
+        <h3>💰 Receita Total</h3>
+        <p>R$ 150.000</p>
+      </div>
+      <div class="box">
+        <h3>📉 Despesas</h3>
+        <p>R$ 45.000</p>
+      </div>
+      <div class="box">
+        <h3>📈 Lucro</h3>
+        <p>R$ 105.000</p>
+      </div>
+    </div>
+  </main>
+  <footer>© 2025 Admin HBK</footer>
+</body>
+</html>

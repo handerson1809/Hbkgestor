@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <title>HBK — Admin</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; background:#0b1220; color:#fff; }
+    header { display:flex; justify-content:space-between; align-items:center; padding:16px; background:#0e1628; border-bottom:1px solid #23304f; }
+    .wrap { padding:16px; display:grid; gap:16px; }
+    .card { background:#121a2b; border:1px solid #23304f; border-radius:12px; padding:16px; max-width:900px; }
+    button { padding:8px 12px; border-radius:8px; border:0; cursor:pointer; font-weight:700; }
+    .btn { background:#2f6bff; color:#fff; }
+    .btn-danger { background:#ff3b3b; color:#fff; }
+    .btn-neutral { background:#2a3a60; color:#fff; }
+    input, select { padding:8px; border-radius:8px; border:1px solid #2a3a60; background:#0e1628; color:#fff; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; }
+    th, td { border-bottom:1px solid #23304f; padding:8px; font-size:13px; text-align:left; }
+    th { opacity:.8; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .spacer { flex:1; }
+    .muted { opacity:.7; font-size:13px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <strong>Admin — Revendedores</strong>
+  <div class="row">
+    <button class="btn-neutral" onclick="voltar()">Voltar</button>
+    <button class="btn-danger" onclick="sair()">Sair</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <strong>Criar revendedor</strong>
+    <div class="row" style="margin-top:10px">
+      <input id="email" placeholder="email (ex: vendedor@hbk.com)">
+      <input id="senha" placeholder="senha (ex: 123456)">
+      <select id="role">
+        <option value="vendedor">vendedor</option>
+        <option value="admin">admin</option>
+      </select>
+      <select id="ativo">
+        <option value="1">ativo</option>
+        <option value="0">inativo</option>
+      </select>
+      <button class="btn" onclick="criar()">Criar</button>
+    </div>
+    <div class="muted" id="msg" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <strong>Lista de revendedores</strong>
+    <table>
+      <thead><tr><th>ID</th><th>Email</th><th>Role</th><th>Ativo</th><th>Ação</th></tr></thead>
+      <tbody id="tb"><tr><td colspan="5">Carregando…</td></tr></tbody>
+    </table>
+    <div class="muted" style="margin-top:8px">
+      Dica: ao invés de deletar, use Ativo = 0 (desativar). O backend bloqueia acesso se ativo=0.
+    </div>
+  </div>
+</div>
+
+<script>
+function token(){ return localStorage.getItem("hbk_token"); }
+function sair(){ localStorage.removeItem("hbk_token"); location.href="/login.html"; }
+function voltar(){ location.href="/dashboard.html"; }
+
+async function api(url, options={}){
+  const r = await fetch(url, {
+    ...options,
+    headers: {
+      "Content-Type":"application/json",
+      "Authorization": "Bearer " + token()
+    }
+  });
+  if(r.status===401||r.status===403) sair();
+  return r.json();
+}
+
+async function carregar(){
+  const me = await api("/api/me");
+  if(me.role!=="admin") { location.href="/dashboard.html"; return; }
+
+  const data = await api("/api/revendedores");
+  const items = data.items || [];
+  const tb = document.getElementById("tb");
+  tb.innerHTML = items.length ? items.map(r => `
+    <tr>
+      <td>${r.id}</td>
+      <td><input value="${r.email}" disabled></td>
+      <td>
+        <select onchange="upd(${r.id}, this.value, null)">
+          <option ${r.role==="admin"?"selected":""} value="admin">admin</option>
+          <option ${r.role==="vendedor"?"selected":""} value="vendedor">vendedor</option>
+        </select>
+      </td>
+      <td>
+        <select onchange="upd(${r.id}, null, this.value)">
+          <option ${Number(r.ativo)===1?"selected":""} value="1">1</option>
+          <option ${Number(r.ativo)===0?"selected":""} value="0">0</option>
+        </select>
+      </td>
+      <td><span class="muted">salva automático</span></td>
+    </tr>
+  `).join("") : `<tr><td colspan="5">Sem revendedores</td></tr>`;
+}
+
+async function criar(){
+  const email = document.getElementById("email").value.trim();
+  const senha = document.getElementById("senha").value.trim();
+  const role = document.getElementById("role").value;
+  const ativo = Number(document.getElementById("ativo").value);
+  const msg = document.getElementById("msg");
+  msg.textContent = "";
+
+  const r = await fetch("/api/revendedores", {
+    method:"POST",
+    headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + token() },
+    body: JSON.stringify({ email, senha, role, ativo })
+  });
+
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok){ msg.textContent = data.erro || "Erro"; return; }
+  msg.textContent = "✅ Criado!";
+  document.getElementById("email").value="";
+  document.getElementById("senha").value="";
+  await carregar();
+}
+
+async function upd(id, role, ativo){
+  const rows = await api("/api/revendedores");
+  const cur = (rows.items || []).find(x => x.id===id) || {};
+  const newRole = role ?? cur.role ?? "vendedor";
+  const newAtivo = ativo ?? cur.ativo ?? 1;
+
+  await api("/api/revendedores/" + id, {
+    method:"PUT",
+    body: JSON.stringify({ role: newRole, ativo: Number(newAtivo) })
+  });
+}
+
+carregar();
+</script>
+
+</body>
+</html>

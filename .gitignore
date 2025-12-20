@@ -1,0 +1,19 @@
+node_modules/
+backups/
+server.log
+server.pid
+*.log
+*.pid
+.DS_Store
+
+# NÃO versionar banco local
+hbkgestor.sqlite
+
+# Secrets / temporários
+.env
+body.json
+*.tar.gz
+*.sqlite
+*.bak
+server.js.bak
+server.js.bak2

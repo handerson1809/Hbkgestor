@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Cadastro de Revendedor - HBK</title>
+
+  <style>
+    :root{
+      --bg:#0b1320;
+      --card:#0f1b2b;
+      --text:#e9eef6;
+      --muted:#a6b2c3;
+      --border:rgba(255,255,255,.08);
+      --primary:#22c55e;
+      --danger:#ef4444;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background: radial-gradient(1200px 600px at 20% 0%, #0f233b 0%, var(--bg) 60%);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell;
+      color:var(--text);
+    }
+    .card{
+      width:100%;
+      max-width:420px;
+      background: rgba(15,27,43,.85);
+      border:1px solid var(--border);
+      border-radius:18px;
+      padding:22px;
+      box-shadow:0 20px 40px rgba(0,0,0,.35);
+    }
+    h1{
+      margin:0 0 6px;
+      font-size:28px;
+      text-align:center;
+    }
+    .subtitle{
+      text-align:center;
+      color:var(--muted);
+      margin-bottom:18px;
+      font-size:14px;
+    }
+    form{
+      display:grid;
+      gap:12px;
+    }
+    label{
+      font-size:13px;
+      color:var(--muted);
+    }
+    input{
+      width:100%;
+      padding:12px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background: rgba(0,0,0,.25);
+      color:var(--text);
+      font-size:15px;
+      outline:none;
+    }
+    input::placeholder{ color: rgba(166,178,195,.7); }
+    button{
+      margin-top:6px;
+      padding:12px;
+      border-radius:12px;
+      border:1px solid rgba(34,197,94,.35);
+      background: rgba(34,197,94,.18);
+      color:#dfffea;
+      font-weight:800;
+      font-size:15px;
+      cursor:pointer;
+    }
+    button:hover{
+      background: rgba(34,197,94,.28);
+    }
+    .msg{
+      display:none;
+      padding:10px;
+      border-radius:12px;
+      font-size:14px;
+      margin-top:10px;
+      text-align:center;
+    }
+    .msg.ok{
+      display:block;
+      background: rgba(34,197,94,.18);
+      border:1px solid rgba(34,197,94,.35);
+      color:#dfffea;
+    }
+    .msg.err{
+      display:block;
+      background: rgba(239,68,68,.15);
+      border:1px solid rgba(239,68,68,.35);
+      color:#ffe3e3;
+    }
+    .footer{
+      margin-top:14px;
+      text-align:center;
+      font-size:13px;
+      color:var(--muted);
+    }
+    .footer a{
+      color:#9ae6b4;
+      text-decoration:none;
+      font-weight:700;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>Cadastro de Revendedor</h1>
+    <p class="subtitle">
+      Solicite acesso ao painel HBK
+    </p>
+
+    <form id="form">
+      <div>
+        <label>Nome</label>
+        <input id="nome" placeholder="Seu nome ou empresa" required />
+      </div>
+
+      <div>
+        <label>WhatsApp</label>
+        <input id="whatsapp" placeholder="5599999999999" required />
+      </div>
+
+      <div>
+        <label>Senha</label>
+        <input id="senha" type="password" placeholder="Crie uma senha" required />
+      </div>
+
+      <button type="submit">Cadastrar</button>
+    </form>
+
+    <div id="msg" class="msg"></div>
+
+    <div class="footer">
+      Já tem cadastro?
+      <a href="revenda-login.html">Entrar</a>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById("form");
+    const msg = document.getElementById("msg");
+
+    function show(type, text){
+      msg.className = "msg " + type;
+      msg.textContent = text;
+      msg.style.display = "block";
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      msg.style.display = "none";
+
+      const nome = document.getElementById("nome").value.trim();
+      const whatsapp = document.getElementById("whatsapp").value.trim();
+      const senha = document.getElementById("senha").value;
+
+      try{
+        const res = await fetch("/api/reseller/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nome, whatsapp, senha })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || "Erro no cadastro");
+
+        show("ok", "Cadastro enviado! Aguarde aprovação do administrador.");
+        form.reset();
+
+      }catch(err){
+        show("err", err.message);
+      }
+    });
+  </script>
+
+</body>
+</html>
