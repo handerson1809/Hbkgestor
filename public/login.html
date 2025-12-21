@@ -1,54 +1,74 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
+<!doctype html>
+<html lang="pt-br">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>HBK Gestor - Login</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    body { background:#0f172a; color:#fff; font-family:Arial; display:flex; justify-content:center; align-items:center; height:100vh; margin:0 }
-    .box { background:#020617; padding:24px; border-radius:8px; width:100%; max-width:360px }
-    input,button { width:100%; padding:12px; margin-bottom:12px; border-radius:6px; border:none }
-    button { background:#22c55e; font-weight:bold }
-    .erro { color:#f87171; display:none; text-align:center }
+    body{margin:0;font-family:system-ui;background:#0b1220;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center}
+    .box{width:min(520px,92vw);background:#0f1a33;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:18px}
+    h1{margin:0 0 12px;font-size:24px}
+    input{width:100%;padding:14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0b1220;color:#fff;font-size:16px;box-sizing:border-box}
+    button{width:100%;padding:14px;border-radius:10px;border:0;background:#22c55e;color:#05210f;font-weight:700;font-size:16px}
+    .row{display:flex;gap:10px;align-items:center;margin:10px 0}
+    .msg{margin-top:10px;font-size:14px;opacity:.9;white-space:pre-wrap}
   </style>
 </head>
 <body>
   <div class="box">
-    <h2 style="text-align:center">HBK Gestor</h2>
-    <form id="f">
-      <input id="email" type="email" placeholder="Email" required>
-      <input id="senha" type="password" placeholder="Senha" required>
-      <button type="submit">Entrar</button>
-    </form>
-    <div class="erro" id="erro"></div>
+    <h1>HBK Gestor</h1>
+    <div class="row"><input id="email" placeholder="Email" autocomplete="username" value="admin@hbk.com"></div>
+    <div class="row"><input id="senha" placeholder="Senha" type="password" autocomplete="current-password" value="123456"></div>
+    <button id="btn">Entrar</button>
+    <div class="msg" id="msg"></div>
   </div>
 
 <script>
-document.getElementById("f").onsubmit = async (e)=>{
-  e.preventDefault();
-  const email = emailEl.value.trim();
-  const senha = senhaEl.value;
+  const $ = (id) => document.getElementById(id);
 
-  const r = await fetch("/api/login",{
-    method:"POST",
-    headers:{ "Content-Type":"application/json" },
-    body: JSON.stringify({email,senha})
-  });
+  function setMsg(t){ $("msg").textContent = t || ""; }
 
-  const d = await r.json();
-  if(!r.ok || !d.token){
-    erro.innerText = d.erro || "Erro no login";
-    erro.style.display="block";
-    return;
-  }
+  // Se já tem token, manda pro dashboard
+  (function boot(){
+    const token = localStorage.getItem("token");
+    if (token && token.length > 20) {
+      window.location.href = "/dashboard.html";
+    }
+  })();
 
-  localStorage.setItem("token", d.token);
-  location.href="/dashboard.html";
-};
+  $("btn").onclick = async () => {
+    setMsg("Entrando...");
+    const email = $("email").value.trim();
+    const senha = $("senha").value;
 
-const emailEl=document.getElementById("email");
-const senhaEl=document.getElementById("senha");
-const erro=document.getElementById("erro");
+    try {
+      const r = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, senha })
+      });
+
+      const txt = await r.text();
+      let data;
+      try { data = JSON.parse(txt); } catch { data = null; }
+
+      if (!r.ok) {
+        setMsg("Falha no login (" + r.status + ")\n" + (data?.erro || txt));
+        return;
+      }
+
+      if (!data || !data.token) {
+        setMsg("Login ok, mas não veio token.\nResposta: " + txt);
+        return;
+      }
+
+      localStorage.setItem("token", data.token);
+      setMsg("✅ Token salvo. Indo para dashboard...");
+      window.location.href = "/dashboard.html";
+    } catch (e) {
+      setMsg("Erro: " + (e?.message || e));
+    }
+  };
 </script>
 </body>
 </html>

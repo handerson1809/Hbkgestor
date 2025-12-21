@@ -1,84 +1,96 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
+<!doctype html>
+<html lang="pt-br">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>HBK Gestor - Dashboard</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style>
-    body {
-      margin: 0;
-      font-family: Arial, sans-serif;
-      background: #0f172a;
-      color: #fff;
-      padding: 20px;
-    }
-    .box {
-      max-width: 600px;
-      margin: auto;
-      background: #020617;
-      padding: 20px;
-      border-radius: 8px;
-    }
-    button {
-      background: #ef4444;
-      border: none;
-      color: #fff;
-      padding: 10px 16px;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    .ok {
-      color: #22c55e;
-    }
-    .err {
-      color: #ef4444;
-    }
+    body{margin:0;font-family:system-ui;background:#0b1220;color:#fff}
+    .wrap{padding:18px}
+    h1{margin:0 0 10px;font-size:26px}
+    .card{background:#0f1a33;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px;margin:12px 0}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    button{padding:12px 14px;border-radius:10px;border:0;background:#ef4444;color:#fff;font-weight:700}
+    .ok{color:#22c55e}
+    .muted{opacity:.85;white-space:pre-wrap}
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>Dashboard</h1>
-    <p id="status">Verificando login...</p>
-    <pre id="user"></pre>
-    <button onclick="logout()">Sair</button>
+<div class="wrap">
+  <h1>Dashboard</h1>
+
+  <div class="card">
+    <div id="status" class="muted">Verificando login...</div>
+    <div style="height:10px"></div>
+    <button id="logout">Sair</button>
   </div>
 
+  <div class="card">
+    <div class="muted">API /api/ping</div>
+    <div id="ping" class="muted">...</div>
+  </div>
+
+  <div class="card">
+    <div class="muted">Usuário (/api/me)</div>
+    <div id="me" class="muted">...</div>
+  </div>
+
+  <div class="card">
+    <div class="muted">Resumo (/api/relatorios/resumo)</div>
+    <div id="resumo" class="muted">...</div>
+  </div>
+</div>
+
 <script>
-const BASE = location.origin;
-const statusEl = document.getElementById("status");
-const userEl = document.getElementById("user");
+  const $ = (id) => document.getElementById(id);
 
-const token = localStorage.getItem("token");
+  function authHeaders(){
+    const token = localStorage.getItem("token");
+    return token ? { "Authorization": "Bearer " + token } : {};
+  }
 
-if (!token) {
-  statusEl.innerHTML = "<span class='err'>Sem token. Redirecionando…</span>";
-  setTimeout(() => location.href = "/login.html", 1500);
-} else {
-  fetch(BASE + "/api/me", {
-    headers: {
-      "Authorization": "Bearer " + token
-    }
-  })
-  .then(r => {
-    if (!r.ok) throw new Error("Token inválido");
-    return r.json();
-  })
-  .then(data => {
-    statusEl.innerHTML = "<span class='ok'>Login OK</span>";
-    userEl.textContent = JSON.stringify(data, null, 2);
-  })
-  .catch(err => {
-    console.error(err);
+  $("logout").onclick = () => {
     localStorage.removeItem("token");
-    statusEl.innerHTML = "<span class='err'>Sessão inválida. Redirecionando…</span>";
-    setTimeout(() => location.href = "/login.html", 1500);
-  });
-}
+    window.location.href = "/login.html";
+  };
 
-function logout() {
-  localStorage.removeItem("token");
-  location.href = "/login.html";
-}
+  async function safeFetchJson(url, opts = {}){
+    const r = await fetch(url, opts);
+    const txt = await r.text();
+    let data;
+    try { data = JSON.parse(txt); } catch { data = { raw: txt }; }
+    return { ok: r.ok, status: r.status, data };
+  }
+
+  (async function boot(){
+    // 1) token?
+    const token = localStorage.getItem("token");
+    if (!token || token.length < 20){
+      $("status").textContent = "Sem token. Voltando para login...";
+      setTimeout(()=> window.location.href="/login.html", 500);
+      return;
+    }
+
+    // 2) ping
+    const ping = await safeFetchJson("/api/ping");
+    $("ping").textContent = JSON.stringify(ping.data);
+
+    // 3) me
+    const me = await safeFetchJson("/api/me", { headers: authHeaders() });
+    $("me").textContent = JSON.stringify(me.data);
+
+    if (!me.ok){
+      $("status").textContent = "Token inválido/expirado ("+me.status+"). Volte ao login.";
+      localStorage.removeItem("token");
+      return;
+    }
+
+    $("status").innerHTML = '<span class="ok">✅ Logado</span>';
+
+    // 4) resumo
+    const resumo = await safeFetchJson("/api/relatorios/resumo", { headers: authHeaders() });
+    $("resumo").textContent = JSON.stringify(resumo.data);
+  })();
 </script>
 </body>
 </html>
