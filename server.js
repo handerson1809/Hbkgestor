@@ -1,42 +1,48 @@
-/**
- * HBK Gestor - server.js
- * - /api/ping
- * - /api/login
- * - /api/me
- * - Serve arquivos estáticos (login.html, dashboard.html, admin.html)
- *
- * Requisitos:
- *   npm i express cors dotenv jsonwebtoken
- */
+cd ~/admin-hbk
 
-const path = require("path");
-const fs = require("fs");
+cat > server.js <<'EOF'
+/**
+ * HBK Gestor - Backend simples (Render/Termux)
+ * Rotas:
+ *  - GET  /api/ping
+ *  - POST /api/login   {email, senha} (ou {email, password})
+ *  - GET  /api/me      (Bearer token)
+ *  - GET  /api/resumo  (Bearer token) (placeholder p/ dashboard)
+ *
+ * Admin fixo:
+ *  email: admin@hbk.com
+ *  senha: 123456
+ *
+ * Dependências:
+ *  npm i express cors dotenv jsonwebtoken
+ */
 
 require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
 const jwt = require("jsonwebtoken");
+const path = require("path");
+const fs = require("fs");
 
 const app = express();
 
 // ===== Config =====
 const PORT = Number(process.env.PORT || 8080);
-const JWT_SECRET = process.env.JWT_SECRET || "dev_secret_change_me";
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@hbk.com";
-const ADMIN_SENHA = process.env.ADMIN_SENHA || "admin"; // só pra dev/local
+const JWT_SECRET = process.env.JWT_SECRET || "HBK_SUPER_SECRET_CHANGE_ME";
+
+// Admin fixo (padrão)
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "admin@hbk.com").toLowerCase();
+const ADMIN_SENHA = process.env.ADMIN_SENHA || "123456";
 
 // ===== Middlewares =====
-app.use(cors());
+app.use(cors({ origin: process.env.CORS_ORIGIN || "*" }));
 app.use(express.json({ limit: "2mb" }));
 
-// Servir arquivos estáticos (seu front .html)
-const publicDir = path.join(__dirname, "public");
-if (fs.existsSync(publicDir)) {
-  app.use(express.static(publicDir));
-} else {
-  // fallback: se seus .html estão na raiz do projeto
-  app.use(express.static(__dirname));
+// ===== Static =====
+const PUBLIC_DIR = path.join(__dirname, "public");
+if (fs.existsSync(PUBLIC_DIR)) {
+  app.use(express.static(PUBLIC_DIR, { extensions: ["html"] }));
 }
 
 // ===== Helpers =====
@@ -46,69 +52,74 @@ function signToken(payload) {
 
 function auth(req, res, next) {
   const h = req.headers.authorization || "";
-  const token = h.startsWith("Bearer ") ? h.slice(7) : null;
-  if (!token) return res.status(401).json({ ok: false, error: "SEM_TOKEN" });
+  const token = h.startsWith("Bearer ") ? h.slice(7) : "";
+  if (!token) return res.status(401).json({ erro: "Token ausente" });
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
     req.user = decoded;
-    return next();
+    next();
   } catch (e) {
-    return res.status(401).json({ ok: false, error: "TOKEN_INVALIDO" });
+    return res.status(401).json({ erro: "Token inválido" });
   }
 }
 
-// ===== Rotas API =====
+// ===== API =====
 app.get("/api/ping", (req, res) => {
   res.json({ ok: true, hora: new Date().toISOString(), env: process.env.NODE_ENV || "production" });
 });
 
-/**
- * POST /api/login
- * body: { email, senha }  (ou { email, password })
- */
+// LOGIN
 app.post("/api/login", (req, res) => {
   const email = String(req.body?.email || "").trim().toLowerCase();
   const senha = String(req.body?.senha || req.body?.password || "").trim();
 
   if (!email || !senha) {
-    return res.status(400).json({ ok: false, error: "EMAIL_E_SENHA_OBRIGATORIOS" });
+    return res.status(400).json({ erro: "Email e senha são obrigatórios" });
   }
 
-  // Login simples (admin)
-  if (email === ADMIN_EMAIL.toLowerCase() && senha === ADMIN_SENHA) {
+  // Admin fixo
+  if (email === ADMIN_EMAIL && senha === ADMIN_SENHA) {
     const user = { id: 1, email: ADMIN_EMAIL, role: "admin" };
     const token = signToken(user);
-    return res.json({ ok: true, token, user });
+    return res.json({ token, user });
   }
 
-  // Se depois você tiver banco/usuarios, implementa aqui.
-  return res.status(401).json({ ok: false, error: "LOGIN_INVALIDO" });
+  return res.status(401).json({ erro: "Senha inválida" });
 });
 
+// ME
 app.get("/api/me", auth, (req, res) => {
-  // O token já carrega {id,email,role}
-  res.json({ id: req.user.id, email: req.user.email, role: req.user.role });
+  res.json({ id: req.user.id, email: req.user.email, role: req.user.role || "admin" });
 });
 
-// ===== Fallback do front =====
-// Se abrir /, manda para login.html (se existir)
+// RESUMO (placeholder p/ dashboard não quebrar)
+app.get("/api/resumo", auth, (req, res) => {
+  res.json({
+    total: 0,
+    porCidade: [],
+    porRevendedor: [],
+    msg: "Resumo placeholder (você pode ligar no banco depois)"
+  });
+});
+
+// ROOT -> login.html
 app.get("/", (req, res) => {
-  // tenta login.html na pasta estática
-  const loginPath1 = path.join(publicDir, "login.html");
-  const loginPath2 = path.join(__dirname, "login.html");
-
-  if (fs.existsSync(loginPath1)) return res.sendFile(loginPath1);
-  if (fs.existsSync(loginPath2)) return res.sendFile(loginPath2);
-
-  res.type("text").send("HBK Gestor online. (login.html não encontrado)");
+  const loginPath = path.join(PUBLIC_DIR, "login.html");
+  if (fs.existsSync(loginPath)) return res.sendFile(loginPath);
+  return res.type("text").send("HBK Gestor online. (public/login.html não encontrado)");
 });
 
-// ===== Start =====
+// fallback: qualquer coisa não-api vai pro login.html (evita Cannot GET /)
+app.get(/^\/(?!api).*/, (req, res) => {
+  const loginPath = path.join(PUBLIC_DIR, "login.html");
+  if (fs.existsSync(loginPath)) return res.sendFile(loginPath);
+  return res.status(404).type("text").send("Arquivo não encontrado.");
+});
+
+// START
 app.listen(PORT, "0.0.0.0", () => {
   console.log("🔥 Servidor rodando em http://localhost:" + PORT);
-  console.log("URLs:");
-  console.log("  http://127.0.0.1:" + PORT + "/login.html");
-  console.log("  http://127.0.0.1:" + PORT + "/dashboard.html");
-  console.log("  http://127.0.0.1:" + PORT + "/admin.html");
+  console.log("Admin:", ADMIN_EMAIL, "/", ADMIN_SENHA);
 });
+EOF
