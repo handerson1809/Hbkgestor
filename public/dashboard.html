@@ -1,83 +1,84 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<title>HBK Gestor - Dashboard</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-  body {
-    background:#0f172a;
-    color:#fff;
-    font-family:Arial;
-    margin:0;
-    padding:20px;
-  }
-  .box {
-    background:#020617;
-    padding:20px;
-    border-radius:8px;
-    margin-top:20px;
-  }
-  button {
-    padding:10px 14px;
-    border:none;
-    border-radius:6px;
-    background:#ef4444;
-    color:#fff;
-    font-size:16px;
-  }
-</style>
+  <meta charset="UTF-8" />
+  <title>HBK Gestor - Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #fff;
+      padding: 20px;
+    }
+    .box {
+      max-width: 600px;
+      margin: auto;
+      background: #020617;
+      padding: 20px;
+      border-radius: 8px;
+    }
+    button {
+      background: #ef4444;
+      border: none;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .ok {
+      color: #22c55e;
+    }
+    .err {
+      color: #ef4444;
+    }
+  </style>
 </head>
 <body>
-
-<h2>Dashboard</h2>
-
-<div class="box" id="status">
-  Verificando login...
-</div>
-
-<br>
-<button onclick="logout()">Sair</button>
+  <div class="box">
+    <h1>Dashboard</h1>
+    <p id="status">Verificando login...</p>
+    <pre id="user"></pre>
+    <button onclick="logout()">Sair</button>
+  </div>
 
 <script>
-(function(){
-  document.getElementById("status").innerHTML = "JS carregado ✔️";
+const BASE = location.origin;
+const statusEl = document.getElementById("status");
+const userEl = document.getElementById("user");
 
-  const token = localStorage.getItem("token");
+const token = localStorage.getItem("token");
 
-  if(!token){
-    document.getElementById("status").innerHTML = "Sem token. Redirecionando...";
-    setTimeout(()=>location.href="/login.html", 1500);
-    return;
-  }
-
-  fetch("/api/me", {
-    headers: { "Authorization": "Bearer " + token }
-  })
-  .then(r => r.json())
-  .then(d => {
-    if(d.erro){
-      document.getElementById("status").innerHTML = "Token inválido. Redirecionando...";
-      setTimeout(()=>logout(), 1500);
-      return;
+if (!token) {
+  statusEl.innerHTML = "<span class='err'>Sem token. Redirecionando…</span>";
+  setTimeout(() => location.href = "/login.html", 1500);
+} else {
+  fetch(BASE + "/api/me", {
+    headers: {
+      "Authorization": "Bearer " + token
     }
-
-    document.getElementById("status").innerHTML =
-      "<b>Login OK</b><br>" +
-      "Email: " + d.email + "<br>" +
-      "Perfil: " + d.role;
   })
-  .catch(err=>{
-    document.getElementById("status").innerHTML =
-      "Erro ao chamar API:<br>" + err;
+  .then(r => {
+    if (!r.ok) throw new Error("Token inválido");
+    return r.json();
+  })
+  .then(data => {
+    statusEl.innerHTML = "<span class='ok'>Login OK</span>";
+    userEl.textContent = JSON.stringify(data, null, 2);
+  })
+  .catch(err => {
+    console.error(err);
+    localStorage.removeItem("token");
+    statusEl.innerHTML = "<span class='err'>Sessão inválida. Redirecionando…</span>";
+    setTimeout(() => location.href = "/login.html", 1500);
   });
-})();
+}
 
-function logout(){
+function logout() {
   localStorage.removeItem("token");
-  location.href="/login.html";
+  location.href = "/login.html";
 }
 </script>
-
 </body>
 </html>
