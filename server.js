@@ -19,10 +19,10 @@ const JWT_SECRET = String(process.env.JWT_SECRET || "HBK_SUPER_SECRET");
 const NODE_ENV = String(process.env.NODE_ENV || "development");
 const CORS_ORIGIN = String(process.env.CORS_ORIGIN || "*");
 
-// ✅ Em produção (Render), use DB_PATH=/var/data/hbkgestor.sqlite
+// ✅ Em produção (Render), use DB_PATH=./data/hbkgestor.sqlite
 const DB_PATH =
   process.env.DB_PATH ||
-  (NODE_ENV === "production" ? "/var/data/hbkgestor.sqlite" : path.join(__dirname, "hbkgestor.sqlite"));
+  (NODE_ENV === "production" ? "./data/hbkgestor.sqlite" : path.join(__dirname, "hbkgestor.sqlite"));
 
 app.use(
   cors({
@@ -52,6 +52,154 @@ app.use(
 
 // ✅ Static frontend
 app.use(express.static("public"));
+
+// HBK_FEATURES_V2_BEGIN
+// ✅ Auth + RBAC + Users/Revendedores + Financeiro + Troca senha
+function nowISO(){ return new Date().toISOString(); }
+function safeJSON(s, fallback){ try { return JSON.parse(s); } catch(e){ return fallback; } }
+
+function authRequired(req,res,next){
+  try{
+    const h=req.headers.authorization||"";
+    const token=h.startsWith("Bearer ")?h.slice(7):"";
+    if(!token) return res.status(401).json({error:"Sem token"});
+    const jwt=require("jsonwebtoken");
+    const payload=jwt.verify(token, process.env.JWT_SECRET||"HBK_SUPER_SECRET");
+    req.user=payload;
+    return next();
+  }catch(e){
+    return res.status(401).json({error:"Token inválido"});
+  }
+}
+function requireRole(role){
+  return (req,res,next)=>{
+    if(!req.user) return res.status(401).json({error:"Sem auth"});
+    if(req.user.role!==role) return res.status(403).json({error:"Sem permissão"});
+    return next();
+  };
+}
+
+// ✅ DB helpers (funciona mesmo com db sendo inicializado depois)
+let __extraReady=false;
+function ensureExtraTables(){
+  if(__extraReady) return;
+  if(!db) return;
+  // users (admin/revendedor)
+  db.run(`CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT UNIQUE NOT NULL,
+    senha_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT revendedor,
+    criado_em TEXT NOT NULL
+  )`);
+
+  // financeiro
+  db.run(`CREATE TABLE IF NOT EXISTS financeiro_lancamentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo TEXT NOT NULL, -- entrada|saida
+    descricao TEXT NOT NULL,
+    valor REAL NOT NULL,
+    data TEXT NOT NULL, -- YYYY-MM-DD
+    revendedor_id INTEGER, -- opcional
+    criado_em TEXT NOT NULL
+  )`);
+
+  __extraReady=true;
+}
+
+function rowsAll(sql, params=[]){ ensureExtraTables(); const stmt=db.prepare(sql); stmt.bind(params); const out=[]; while(stmt.step()) out.push(stmt.getAsObject()); stmt.free(); return out; }
+function run(sql, params=[]){ ensureExtraTables(); const stmt=db.prepare(sql); stmt.run(params); stmt.free(); }
+function one(sql, params=[]){ const r=rowsAll(sql,params); return r[0]||null; }
+
+
+
+// ✅ (1) USERS/REVENDEDORES (ADMIN)
+app.get("/api/users", authRequired, requireRole("admin"), (req,res)=>{
+  try{
+    const r=rowsAll("SELECT id,email,role,criado_em FROM users ORDER BY id DESC");
+    return res.json(r);
+  }catch(e){ return res.status(500).json({error:"Erro listar users"}); }
+});
+
+app.post("/api/users", authRequired, requireRole("admin"), async (req,res)=>{
+  try{
+    const {email,senha,role}=req.body||{};
+    if(!email||!senha) return res.status(400).json({error:"email e senha obrigatórios"});
+    const senha_hash=await bcrypt.hash(String(senha),10);
+    run("INSERT INTO users(email,senha_hash,role,criado_em) VALUES (?,?,?,?)", [String(email).toLowerCase(), senha_hash, role||"revendedor", nowISO()]);
+    return res.json({ok:true});
+  }catch(e){ return res.status(500).json({error:"Erro criar user (talvez email já exista)"}); }
+});
+
+app.put("/api/users/:id", authRequired, requireRole("admin"), async (req,res)=>{
+  try{
+    const id=Number(req.params.id);
+    const {role,senha}=req.body||{};
+    if(role) run("UPDATE users SET role=? WHERE id=?", [role,id]);
+    if(senha){ const h=await bcrypt.hash(String(senha),10); run("UPDATE users SET senha_hash=? WHERE id=?", [h,id]); }
+    return res.json({ok:true});
+  }catch(e){ return res.status(500).json({error:"Erro atualizar user"}); }
+});
+
+app.delete("/api/users/:id", authRequired, requireRole("admin"), (req,res)=>{
+  try{
+    const id=Number(req.params.id);
+    run("DELETE FROM users WHERE id=?", [id]);
+    return res.json({ok:true});
+  }catch(e){ return res.status(500).json({error:"Erro deletar user"}); }
+});
+
+// ✅ (2) TROCAR SENHA (LOGADO)
+app.post("/api/change-password", authRequired, async (req,res)=>{
+  try{
+    const {senhaAtual,novaSenha}=req.body||{};
+    if(!senhaAtual||!novaSenha) return res.status(400).json({error:"senhaAtual e novaSenha obrigatórias"});
+    ensureExtraTables();
+    const u = one("SELECT * FROM users WHERE email=?", [String(req.user.email).toLowerCase()]);
+    // admin pode estar fora da tabela users dependendo da sua implementação antiga
+    if(!u) return res.status(400).json({error:"Usuário não está na tabela users. Crie via /api/users"});
+    const ok = await bcrypt.compare(String(senhaAtual), u.senha_hash);
+    if(!ok) return res.status(401).json({error:"Senha atual incorreta"});
+    const h = await bcrypt.hash(String(novaSenha),10);
+    run("UPDATE users SET senha_hash=? WHERE id=?", [h, u.id]);
+    return res.json({ok:true});
+  }catch(e){ return res.status(500).json({error:"Erro trocar senha"}); }
+});
+
+// ✅ (5) FINANCEIRO (ADMIN lista tudo; revendedor pode filtrar por revendedor_id)
+app.get("/api/financeiro/lancamentos", authRequired, (req,res)=>{
+  try{
+    const {revendedor_id, de, ate} = req.query || {};
+    let sql="SELECT * FROM financeiro_lancamentos WHERE 1=1";
+    const p=[];
+    if(revendedor_id){ sql+=" AND revendedor_id=?"; p.push(Number(revendedor_id)); }
+    if(de){ sql+=" AND data>=?"; p.push(String(de)); }
+    if(ate){ sql+=" AND data<=?"; p.push(String(ate)); }
+    sql+=" ORDER BY data DESC, id DESC";
+    return res.json(rowsAll(sql,p));
+  }catch(e){ return res.status(500).json({error:"Erro listar lançamentos"}); }
+});
+
+app.post("/api/financeiro/lancamentos", authRequired, (req,res)=>{
+  try{
+    const {tipo,descricao,valor,data,revendedor_id}=req.body||{};
+    if(!tipo||!descricao||valor==null||!data) return res.status(400).json({error:"tipo,descricao,valor,data obrigatórios"});
+    run("INSERT INTO financeiro_lancamentos(tipo,descricao,valor,data,revendedor_id,criado_em) VALUES (?,?,?,?,?,?)",
+      [String(tipo), String(descricao), Number(valor), String(data), revendedor_id==null?null:Number(revendedor_id), nowISO()]);
+    return res.json({ok:true});
+  }catch(e){ return res.status(500).json({error:"Erro criar lançamento"}); }
+});
+
+app.delete("/api/financeiro/lancamentos/:id", authRequired, requireRole("admin"), (req,res)=>{
+  try{
+    run("DELETE FROM financeiro_lancamentos WHERE id=?", [Number(req.params.id)]);
+    return res.json({ok:true});
+  }catch(e){ return res.status(500).json({error:"Erro deletar lançamento"}); }
+});
+
+// ✅ (6) Página admin só para role=admin (front vai redirecionar se não for)
+// HBK_FEATURES_V2_END
+
 // ✅ SEED DEMO (criar dados no Render) - protegido por admin
 app.post("/api/seed", auth, (req, res) => {
   try {
