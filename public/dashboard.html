@@ -6,13 +6,19 @@
   <title>HBK Gestor - Dashboard</title>
   <style>
     body{margin:0;font-family:system-ui;background:#0b1220;color:#fff}
-    .wrap{padding:18px}
-    h1{margin:0 0 10px;font-size:26px}
+    .wrap{padding:18px;max-width:980px;margin:0 auto}
+    h1{margin:0 0 12px;font-size:28px}
+    .top{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0 16px}
+    .btn{padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0f1a33;color:#fff;font-weight:700}
+    .btn.on{background:#22c55e;color:#05210f;border-color:transparent}
+    .btn.red{background:#ef4444;border-color:transparent}
     .card{background:#0f1a33;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px;margin:12px 0}
-    .row{display:flex;gap:10px;flex-wrap:wrap}
-    button{padding:12px 14px;border-radius:10px;border:0;background:#ef4444;color:#fff;font-weight:700}
-    .ok{color:#22c55e}
     .muted{opacity:.85;white-space:pre-wrap}
+    .ok{color:#22c55e}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{border-bottom:1px solid rgba(255,255,255,.08);padding:8px;text-align:left;font-size:14px}
+    code{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    a{color:#93c5fd}
   </style>
 </head>
 <body>
@@ -22,22 +28,31 @@
   <div class="card">
     <div id="status" class="muted">Verificando login...</div>
     <div style="height:10px"></div>
-    <button id="logout">Sair</button>
+    <button class="btn red" id="logout">Sair</button>
+  </div>
+
+  <div class="top">
+    <button class="btn on" id="fHoje">Hoje</button>
+    <button class="btn" id="f7">7 dias</button>
+    <button class="btn" id="f30">30 dias</button>
+    <span class="muted" id="rangeTxt"></span>
   </div>
 
   <div class="card">
-    <div class="muted">API /api/ping</div>
-    <div id="ping" class="muted">...</div>
+    <div class="muted">Resumo</div>
+    <div id="resumo" class="muted">Carregando...</div>
   </div>
 
   <div class="card">
-    <div class="muted">Usuário (/api/me)</div>
-    <div id="me" class="muted">...</div>
+    <div class="muted">Por dia</div>
+    <div id="porDia" class="muted">Carregando...</div>
   </div>
 
   <div class="card">
-    <div class="muted">Resumo (/api/relatorios/resumo)</div>
-    <div id="resumo" class="muted">...</div>
+    <div class="muted">CSV</div>
+    <div class="muted">
+      <a id="csvLink" href="#" target="_blank">Abrir clientes.csv</a>
+    </div>
   </div>
 </div>
 
@@ -49,10 +64,24 @@
     return token ? { "Authorization": "Bearer " + token } : {};
   }
 
-  $("logout").onclick = () => {
-    localStorage.removeItem("token");
-    window.location.href = "/login.html";
-  };
+  function setActive(btnId){
+    ["fHoje","f7","f30"].forEach(id => $(id).classList.remove("on"));
+    $(btnId).classList.add("on");
+  }
+
+  function fmtDate(d){
+    const y=d.getFullYear();
+    const m=String(d.getMonth()+1).padStart(2,"0");
+    const day=String(d.getDate()).padStart(2,"0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function getRange(days){
+    const end = new Date();
+    const start = new Date();
+    start.setDate(start.getDate() - (days-1));
+    return { start: fmtDate(start), end: fmtDate(end) };
+  }
 
   async function safeFetchJson(url, opts = {}){
     const r = await fetch(url, opts);
@@ -62,35 +91,79 @@
     return { ok: r.ok, status: r.status, data };
   }
 
-  (async function boot(){
-    // 1) token?
+  function renderResumo(data){
+    if (!data || typeof data !== "object") return $("resumo").textContent = "Sem dados";
+    let out = "";
+    out += `Total: ${data.total ?? 0}\n\n`;
+
+    out += "Por cidade:\n";
+    if (Array.isArray(data.porCidade) && data.porCidade.length){
+      data.porCidade.forEach(x => out += `- ${x.cidade}: ${x.total}\n`);
+    } else out += "- (vazio)\n";
+
+    out += "\nPor revendedor:\n";
+    if (Array.isArray(data.porRevendedor) && data.porRevendedor.length){
+      data.porRevendedor.forEach(x => out += `- ${x.email}: ${x.total}\n`);
+    } else out += "- (vazio)\n";
+
+    $("resumo").textContent = out;
+  }
+
+  function renderPorDia(arr){
+    if (!Array.isArray(arr) || !arr.length){
+      $("porDia").textContent = "(vazio)";
+      return;
+    }
+    let html = "<table><thead><tr><th>Dia</th><th>Total</th></tr></thead><tbody>";
+    arr.forEach(x => {
+      html += `<tr><td>${x.dia}</td><td>${x.total}</td></tr>`;
+    });
+    html += "</tbody></table>";
+    $("porDia").innerHTML = html;
+  }
+
+  async function loadAll(days){
     const token = localStorage.getItem("token");
     if (!token || token.length < 20){
-      $("status").textContent = "Sem token. Voltando para login...";
+      $("status").textContent = "Sem token. Indo para login...";
       setTimeout(()=> window.location.href="/login.html", 500);
       return;
     }
 
-    // 2) ping
-    const ping = await safeFetchJson("/api/ping");
-    $("ping").textContent = JSON.stringify(ping.data);
-
-    // 3) me
+    // valida login
     const me = await safeFetchJson("/api/me", { headers: authHeaders() });
-    $("me").textContent = JSON.stringify(me.data);
-
     if (!me.ok){
-      $("status").textContent = "Token inválido/expirado ("+me.status+"). Volte ao login.";
+      $("status").textContent = "Token inválido/expirado. Volte ao login.";
       localStorage.removeItem("token");
+      setTimeout(()=> window.location.href="/login.html", 700);
       return;
     }
+    $("status").innerHTML = `<span class="ok">Login OK</span>\n<code>${JSON.stringify(me.data, null, 2)}</code>`;
 
-    $("status").innerHTML = '<span class="ok">✅ Logado</span>';
+    const {start,end} = getRange(days);
+    $("rangeTxt").textContent = `Período: ${start} até ${end}`;
 
-    // 4) resumo
-    const resumo = await safeFetchJson("/api/relatorios/resumo", { headers: authHeaders() });
-    $("resumo").textContent = JSON.stringify(resumo.data);
-  })();
+    // OBS: se seu backend não filtra por query, ele só vai ignorar (não quebra).
+    const resumo = await safeFetchJson(`/api/relatorios/resumo?start=${start}&end=${end}`, { headers: authHeaders() });
+    renderResumo(resumo.data);
+
+    const porDia = await safeFetchJson(`/api/relatorios/por-dia?start=${start}&end=${end}`, { headers: authHeaders() });
+    renderPorDia(porDia.data);
+
+    $("csvLink").href = `/api/clientes.csv`;
+  }
+
+  $("logout").onclick = () => {
+    localStorage.removeItem("token");
+    window.location.href = "/login.html";
+  };
+
+  $("fHoje").onclick = () => { setActive("fHoje"); loadAll(1); };
+  $("f7").onclick   = () => { setActive("f7");   loadAll(7); };
+  $("f30").onclick  = () => { setActive("f30");  loadAll(30); };
+
+  // inicia com Hoje
+  loadAll(1);
 </script>
 </body>
 </html>
