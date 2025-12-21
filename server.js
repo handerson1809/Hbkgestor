@@ -52,6 +52,42 @@ app.use(
 
 // ✅ Static frontend
 app.use(express.static("public"));
+// ✅ SEED DEMO (criar dados no Render) - protegido por admin
+app.post("/api/seed", auth, (req, res) => {
+  try {
+    if (!req.user || req.user.role !== "admin") {
+      return res.status(403).json({ error: "Apenas admin" });
+    }
+
+    const now = new Date().toISOString();
+    const itens = [
+      ["Cliente Demo 1", "11911111111", "São Paulo", now],
+      ["Cliente Demo 2", "21922222222", "Rio de Janeiro", now],
+      ["Cliente Demo 3", "22933333333", "Itaperuna", now],
+      ["Cliente Demo 4", "11944444444", "Santos", now],
+      ["Cliente Demo 5", "31955555555", "Belo Horizonte", now],
+    ];
+
+    // cria tabela se não existir
+    db.run(`CREATE TABLE IF NOT EXISTS clientes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nome TEXT NOT NULL,
+      telefone TEXT NOT NULL,
+      cidade TEXT NOT NULL,
+      criado_em TEXT NOT NULL,
+      revendedor_id INTEGER
+    )`);
+
+    const st = db.prepare("INSERT INTO clientes (nome, telefone, cidade, criado_em, revendedor_id) VALUES (?, ?, ?, ?, NULL)");
+    for (const it of itens) st.run(it);
+    st.free();
+
+    return res.json({ ok: true, inserted: itens.length });
+  } catch (e) {
+    return res.status(500).json({ error: String(e) });
+  }
+});
+
 
 // 🔑 ROTA RAIZ → LOGIN AUTOMÁTICO
 app.get("/", (req, res) => {
